@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calculadora de Venóclise (Subtração do Soro Base)</title>
+    <style>
+        body { font-family: Arial, sans-serif; background-color: #f4f7f6; color: #333; line-height: 1.6; padding: 20px; }
+        .container { max-width: 700px; margin: auto; background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
+        h2 { text-align: center; color: #0056b3; }
+        label { font-weight: bold; display: block; margin-top: 15px; }
+        input[type="number"], select { width: 100%; padding: 8px; margin-top: 5px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+        button { display: block; width: 100%; padding: 10px; background: #0056b3; color: #fff; border: none; border-radius: 4px; margin-top: 20px; font-size: 16px; cursor: pointer; }
+        button:hover { background: #004494; }
+        #resultado { margin-top: 20px; padding: 15px; background: #e9ecef; border-left: 5px solid #0056b3; display: none; }
+        .destaque { font-size: 1.1em; color: #000; background: #d1ecf1; padding: 10px; border-radius: 4px; margin-top: 10px;}
+        .prescricao { background: #fff; border: 1px solid #ccc; padding: 15px; border-radius: 4px; margin-top: 15px; font-family: "Courier New", Courier, monospace;}
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Calculadora de Manutenção (Volume Total 100-50-20)</h2>
+    
+    <label for="peso">Peso do paciente (kg):</label>
+    <input type="number" id="peso" placeholder="Ex: 15" step="0.1" min="0.1">
+
+    <label for="cota">Cota Hídrica (% do volume total):</label>
+    <input type="number" id="cota" value="100" step="1" min="1">
+
+    <label for="nacl_meq">Dose de Sódio (NaCl) por kg/dia:</label>
+    <select id="nacl_meq">
+        <option value="3">3 mEq / kg / dia</option>
+        <option value="4">4 mEq / kg / dia</option>
+    </select>
+
+    <label for="kcl_meq">Dose de Potássio (KCl) por kg/dia:</label>
+    <select id="kcl_meq">
+        <option value="2">2 mEq / kg / dia</option>
+        <option value="2.5">2.5 mEq / kg / dia</option>
+        <option value="3">3 mEq / kg / dia</option>
+        <option value="0">0 mEq / kg / dia (Sem KCl)</option>
+    </select>
+
+    <button onclick="calcular()">Gerar Prescrição</button>
+
+    <div id="resultado"></div>
+</div>
+
+<script>
+    function calcular() {
+        const peso = parseFloat(document.getElementById('peso').value);
+        const cota = parseFloat(document.getElementById('cota').value);
+        const nacl_meq = parseFloat(document.getElementById('nacl_meq').value);
+        const kcl_meq = parseFloat(document.getElementById('kcl_meq').value);
+        const divResultado = document.getElementById('resultado');
+
+        if (!peso || peso <= 0 || !cota || cota <= 0) {
+            alert("Por favor, insira valores válidos para peso e cota.");
+            return;
+        }
+
+        // 1. Cálculo do Volume Total Base para 24h (Regra 100-50-20)
+        let volume24hBase = 0;
+        if (peso <= 10) {
+            volume24hBase = peso * 100;
+        } else if (peso <= 20) {
+            volume24hBase = 1000 + ((peso - 10) * 50);
+        } else {
+            volume24hBase = 1500 + ((peso - 20) * 20);
+        }
+
+        // Teto de segurança da regra base (120 mL/h)
+        if (volume24hBase > 2880) volume24hBase = 2880;
+
+        // Aplica a cota sobre o volume base de 24h
+        let volume24hCota = volume24hBase * (cota / 100);
+
+        // Divide o volume total diário planejado para o turno de 12 horas e define a vazão
+        let volumeTotal12h = volume24hCota / 2;
+        let vazaoBomba = volume24hCota / 24;
+
+        // 2. Cálculos dos Eletrólitos (mEq para 24h com a cota aplicada)
+        let totalNaCl24h = (peso * nacl_meq) * (cota / 100);
+        let totalKCl24h = (peso * kcl_meq) * (cota / 100);
+
+        // Metade dos mEq para cobrir a bolsa de 12 horas
+        let nacl12h_mEq = totalNaCl24h / 2;
+        let kcl12h_mEq = totalKCl24h / 2;
+
+        // 3. Conversão de mEq para mL (Conforme ampolas solicitadas: NaCl 20% e KCl 19.1%)
+        let nacl12h_mL = nacl12h_mEq / 3.4;
+        let kcl12h_mL = kcl12h_mEq / 2.56;
+
+        // 4. SUBTRAÇÃO PARA ENCONTRAR O SORO BASE
+        // O volume do Soro Glicosado é o volume total menos o volume das ampolas de eletrólitos
+        let soroGlicosado12h_mL = volumeTotal12h - nacl12h_mL - kcl12h_mL;
+
+        // Proteção contra números negativos caso a cota escolhida seja extremamente baixa
+        if (soroGlicosado12h_mL < 0) soroGlicosado12h_mL = 0;
+
+        divResultado.style.display = "block";
+        divResultado.innerHTML = `
+            <h3>Resultado:</h3>
+            <div class='destaque'>
+                <p><strong>Vazão da Bomba (BIC):</strong> ${vazaoBomba.toFixed(1)} mL/hora</p>
+                <p><strong>Volume total alvo da solução (12h):</strong> ${volumeTotal12h.toFixed(1)} mL</p>
+            </div>
+            
+            <h4>Prescrição sugerida (Turno de 12 horas):</h4>
+            <div class="prescricao">
+                1. Soro Glicosado 5% ------------- ${soroGlicosado12h_mL.toFixed(1)} mL<br>
+                2. NaCl a 20% -------------------- ${nacl12h_mL.toFixed(1)} mL <span style="color:#777; font-size:0.85em;">(${nacl12h_mEq.toFixed(1)} mEq)</span><br>
+                3. KCl a 19,1% ------------------- ${kcl12h_mL.toFixed(1)} mL <span style="color:#777; font-size:0.85em;">(${kcl12h_mEq.toFixed(1)} mEq)</span><br>
+                <br>
+                <strong>(Soma exata da bolsa: ${volumeTotal12h.toFixed(1)} mL)</strong><br>
+                <strong>Correr em BIC a ${vazaoBomba.toFixed(1)} mL/h</strong>
+            </div>
+        `;
+    }
+</script>
+
+</body>
+</html>
